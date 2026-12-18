@@ -1,91 +1,76 @@
-import { products } from "../data/products.js";
+import { pool } from "../db.js";
 
-export function getProducts(req, res) {
-  res.json(products);
+// async/await: vi väntar på att databasen svarar.
+// ? i SQL är platshållare. Värdena skickas separat i en lista,
+// vilket skyddar mot SQL-injektion.
+
+export async function getProducts(req, res) {
+  // [rows] plockar ut raderna ur svaret.
+  const [rows] = await pool.query("SELECT * FROM products");
+  res.json(rows);
 }
 
-export function getProductById(req, res) {
+export async function getProductById(req, res) {
   const id = Number(req.params.id);
-  const product = products.find((p) => p.id === id);
+  const [rows] = await pool.query("SELECT * FROM products WHERE id = ?", [id]);
 
-  if (!product) {
+  if (rows.length === 0) {
     return res.status(404).json({ message: "Produkten hittades inte" });
   }
 
-  res.json(product);
+  res.json(rows[0]);
 }
 
-// Skapar en ny produkt. Datan kommer i req.body (det klienten skickar).
-export function createProduct(req, res) {
+export async function createProduct(req, res) {
   const { name, price, image } = req.body;
 
-    // Validering: kolla att viktiga fält finns, annars 400 (felaktig förfrågan).
-   if (!name || price === undefined) {
-    return res.status(400).json({ message: "name och price krävs"});
+  if (!name || price === undefined) {
+    return res.status(400).json({ message: "name och price krävs" });
   }
 
-  // Nytt id: högsta id + 1. Math.max(...lista) hittar det största talet.
+  const [result] = await pool.query(
+    "INSERT INTO products (name, price, image) VALUES (?, ?, ?)",
+    [name, Number(price), image || ""]
+  );
 
-  const newId = products.length > 0 ? Math.max(...products.map((p) => p.id)) +1 : 1;
-
-  const newProduct ={ id: newId, name, price: Number(price), image: image || ""};
-
-  products.push(newProduct);
-
-   // 201 = Created (skapades).
-  res.status(201).json(newProduct);
+  // result.insertId = id som MySQL skapade (AUTO_INCREMENT).
+  res.status(201).json({ id: result.insertId, name, price: Number(price), image: image || "" });
 }
 
-// Tar bort en produkt. Id:t kommer från adressen: DELETE /products/7
-export function deleteProduct(req, res) {
+export async function updateProduct(req, res) {
   const id = Number(req.params.id);
+  const [rows] = await pool.query("SELECT * FROM products WHERE id = ?", [id]);
 
-  // findIndex ger platsen i listan (0, 1, 2...), eller -1 om den inte finns.
-
-  const index = products.findIndex((p) => p.id === id);
-    
-  // -1 betyder att ingen produkt hittades: svara 404.
-  if (index === -1) {
-    return res.status(404).json({message: "Produkten hittades inte"});
+  if (rows.length === 0) {
+    return res.status(404).json({ message: "Produkten hittades inte" });
   }
 
-    
-  // splice(index, 1) tar bort 1 sak på platsen index.
+  const current = rows[0];
+  const { name, price, image } = req.body;
 
-  products.splice(index, 1);
+  // ?? = använd det nya värdet om det finns, annars det gamla.
+  const updated = {
+    name: name ?? current.name,
+    price: price !== undefined ? Number(price) : current.price,
+    image: image ?? current.image
+  };
 
-  res.json({ message: "Produkten togs bort"});
+  await pool.query(
+    "UPDATE products SET name = ?, price = ?, image = ? WHERE id = ?",
+    [updated.name, updated.price, updated.image, id]
+  );
 
+  res.json({ id, ...updated });
 }
 
-
-// Ändrar en befintlig produkt. PUT /products/3
-
-
-export function updateProduct(req, res) {
-    // Id:t kommer från adressen (text), Number() gör om det till ett tal.
+export async function deleteProduct(req, res) {
   const id = Number(req.params.id);
+  const [result] = await pool.query("DELETE FROM products WHERE id = ?", [id]);
 
-    // Hitta produkten som ska ändras.
-  const product = products.find((p) => p.id === id);
-
-    // Finns den inte: svara 404.
-  if (!product) {
-    return res.status(404).json({ message: "Producten hittades inte" });
+  // affectedRows = hur många rader som påverkades. 0 = ingen hittades.
+  if (result.affectedRows === 0) {
+    return res.status(404).json({ message: "Produkten hittades inte" });
   }
 
-  // Plocka ut de nya värdena som klienten skickade.
-
-  const {name, price, image} = req.body;
-
-
-  // ?? betyder: använd det nya värdet om det finns, annars behåll det gamla.
-
-  product.name = name ?? product.name;
-  product.price = price !== undefined ? Number(price) : product.price;
-  product.image = image ?? product.image;
-
-  // Skicka tillbaka den uppdaterade produkten.
-
-  res.json(product);
+  res.json({ message: "Produkten togs bort" });
 }
