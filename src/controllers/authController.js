@@ -61,5 +61,5 @@ export async function login(req, res) {
     { expiresIn: "1h" }
   );
 
-  res.json({ token });
+  res.json({ token, email: user.email });
 }
