@@ -6,8 +6,8 @@ import {
   updateProduct,
   deleteProduct
 } from "../controllers/productController.js";
-// NYTT: importera middleware
-import { requireAuth } from "../middleware/authMiddleware.js";
+// NYTT: importera båda middleware-funktionerna.
+import { requireAuth, requireAdmin } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
@@ -15,9 +15,12 @@ const router = express.Router();
 router.get("/", getProducts);
 router.get("/:id", getProductById);
 
-// NYTT: requireAuth står före controllern, så den körs först
-router.post("/", requireAuth, createProduct);
-router.put("/:id", requireAuth, updateProduct);
-router.delete("/:id", requireAuth, deleteProduct);
+// Bara för inloggade ADMIN. Funktionerna körs från vänster till höger:
+// 1. requireAuth  = är token giltig?
+// 2. requireAdmin = är rollen "admin"?
+// 3. controllern  = gör själva jobbet
+router.post("/", requireAuth, requireAdmin, createProduct);
+router.put("/:id", requireAuth, requireAdmin, updateProduct);
+router.delete("/:id", requireAuth, requireAdmin, deleteProduct);
 
 export default router;

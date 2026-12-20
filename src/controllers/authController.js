@@ -8,7 +8,9 @@ export async function register(req, res) {
 
   // Kontrollera att båda finns och att lösenordet inte är för kort.
   if (!email || !password || password.length < 6) {
-    return res.status(400).json({ message: "E-post krävs och lösenordet måste vara minst 6 tecken" });
+    return res
+      .status(400)
+      .json({ message: "E-post krävs och lösenordet måste vara minst 6 tecken" });
   }
 
   // Finns e-posten redan?
@@ -21,6 +23,7 @@ export async function register(req, res) {
   const passwordHash = await bcrypt.hash(password, 10);
 
   // Spara användaren. Vi sparar hashen, aldrig lösenordet.
+  // Kolumnen role fylls i automatiskt med 'customer' (DEFAULT i databasen).
   const [result] = await pool.query(
     "INSERT INTO users (email, password_hash) VALUES (?, ?)",
     [email, passwordHash]
@@ -37,7 +40,7 @@ export async function login(req, res) {
     return res.status(400).json({ message: "E-post och lösenord krävs" });
   }
 
-  // Hämta användaren med den e-posten.
+  // Hämta användaren med den e-posten. SELECT * tar även med kolumnen role.
   const [rows] = await pool.query("SELECT * FROM users WHERE email = ?", [email]);
   const user = rows[0];
 
@@ -53,13 +56,14 @@ export async function login(req, res) {
     return res.status(401).json({ message: "Fel e-post eller lösenord" });
   }
 
-  // Skapa en token som gäller i 1 timme. Den innehåller id och e-post,
-  // och är signerad med JWT_SECRET så att ingen kan förfalska den.
+  // role följer med i token. Då kan servern se på varje anrop
+  // om användaren är admin eller kund.
   const token = jwt.sign(
-    { id: user.id, email: user.email },
+    { id: user.id, email: user.email, role: user.role },
     process.env.JWT_SECRET,
     { expiresIn: "1h" }
   );
 
-  res.json({ token, email: user.email });
+  // Skicka även tillbaka e-post och role, så att React kan visa rätt saker.
+  res.json({ token, email: user.email, role: user.role });
 }
