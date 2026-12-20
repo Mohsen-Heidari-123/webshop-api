@@ -1,76 +1,83 @@
 # GameZone API
 
-REST-API för en webshop med gamingprodukter. Byggt med Node.js, Express och MySQL, med inloggning via JWT.
+REST-API för webbshopen **GameZone**. Byggt med Node.js, Express och MySQL.
+
+Frontend (React + TypeScript) finns här: [webshop-fullstack](https://github.com/Mohsen-Heidari-123/webshop-fullstack)
 
 ## Funktioner
 
-- CRUD för produkter (GET, POST, PUT, DELETE)
-- Registrering och inloggning
-- Lösenord krypteras med bcrypt
-- Skyddade rutter: bara inloggade kan lägga till, ändra och ta bort produkter
-- Databas: MySQL med parametriserade frågor (skydd mot SQL-injektion)
+- Produkter: lista, hämta, skapa, ändra och ta bort (skapa/ändra/ta bort kräver admin)
+- Registrering och inloggning med lösenord som hashas (bcrypt) och JWT-token
+- Roller: `customer` och `admin`
+- Beställningar sparas i databasen med en transaktion (alla rader sparas, eller ingen)
+- Priset räknas alltid ut på servern från databasen, aldrig från klienten
+- Orderhistorik per användare
+- Orderbekräftelse via e-post (valfritt, kräver SMTP-inställningar)
 
 ## Teknik
 
-Node.js, Express 5, MySQL, mysql2, bcryptjs, jsonwebtoken, dotenv, cors
+Node.js, Express 5, MySQL (mysql2), bcryptjs, jsonwebtoken, dotenv, cors, nodemailer
 
 ## Kom igång
 
-1. Klona projektet och kör `npm install`
-2. Skapa databasen och tabellerna (se nedan)
-3. Skapa en `.env` i rotmappen:
+Du behöver Node.js 20 eller senare och MySQL.
 
-```
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=ditt_lösenord
-DB_NAME=webshop
-JWT_SECRET=en_lång_slumpmässig_text
-```
+1. Installera paket:
 
-4. Starta med `npm run dev`. Servern körs på `http://localhost:3000`.
+   ```
+   npm install
+   ```
 
-## Databas
+2. Skapa databasen. Kör filen `schema.sql` i MySQL.
 
-```sql
-CREATE DATABASE webshop DEFAULT CHARACTER SET utf8mb4;
-USE webshop;
+3. Kopiera `.env.example` till `.env` och fyll i dina värden.
 
-CREATE TABLE products (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL,
-  price INT NOT NULL,
-  image VARCHAR(255)
-);
+4. Starta servern:
 
-CREATE TABLE users (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  email VARCHAR(255) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL
-);
-```
+   ```
+   npm run dev
+   ```
+
+   API:t körs på `http://localhost:3000`.
+
+5. Vill du ha ett admin-konto: registrera ett konto i appen och kör sedan i MySQL:
+
+   ```sql
+   UPDATE users SET role = 'admin' WHERE email = 'din@epost.se';
+   ```
 
 ## Endpoints
 
-| Metod | Url | Kräver inloggning | Beskrivning |
+| Metod | Adress | Behörighet | Beskrivning |
 |---|---|---|---|
-| GET | /products | Nej | Hämta alla produkter |
-| GET | /products/:id | Nej | Hämta en produkt |
-| POST | /products | Ja | Skapa produkt |
-| PUT | /products/:id | Ja | Uppdatera produkt |
-| DELETE | /products/:id | Ja | Ta bort produkt |
-| POST | /auth/register | Nej | Registrera användare |
-| POST | /auth/login | Nej | Logga in, får en token |
+| GET | `/products` | Alla | Lista produkter |
+| GET | `/products/:id` | Alla | Hämta en produkt |
+| POST | `/products` | Admin | Skapa produkt |
+| PUT | `/products/:id` | Admin | Ändra produkt |
+| DELETE | `/products/:id` | Admin | Ta bort produkt |
+| POST | `/auth/register` | Alla | Skapa konto |
+| POST | `/auth/login` | Alla | Logga in, ger JWT-token |
+| POST | `/orders` | Inloggad | Lägg en beställning |
+| GET | `/orders/my` | Inloggad | Mina beställningar |
 
-Skyddade anrop skickar token i headern: `Authorization: Bearer <token>`
+Skyddade endpoints kräver headern `Authorization: Bearer <token>`.
 
 ## Projektstruktur
 
 ```
 src/
-├── controllers/   (logik för produkter och inloggning)
-├── middleware/    (kontroll av JWT-token)
-├── routes/        (vilka urls som finns)
-├── db.js          (anslutning till MySQL)
-└── server.js      (startar servern)
+  server.js          startar Express
+  db.js              kopplingen till MySQL
+  routes/            adresser (products, auth, orders)
+  controllers/       logiken bakom varje adress
+  middleware/        requireAuth och requireAdmin
+  mailer.js          skickar orderbekräftelse
+schema.sql           skapar databasen
 ```
+
+## Säkerhet
+
+- Lösenord sparas aldrig i klartext (bcrypt)
+- Hemligheter ligger i `.env`, som inte finns på GitHub
+- SQL-frågor är parametriserade (skydd mot SQL-injektion)
+- Admin-rättigheter kontrolleras i API:t, inte bara i gränssnittet
